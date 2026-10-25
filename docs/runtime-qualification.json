@@ -1,0 +1,46 @@
+{
+  "qualification_target": {
+    "repository": "storytold/effectcraft",
+    "tag": "v0.16.0",
+    "source_commit": "9581b53c3f8945683252af0eb5fac79e0e43aed4",
+    "archive": "effectcraft-0.16.0-linux-x86_64.tar.gz",
+    "archive_bytes": 64233249,
+    "archive_sha256": "91b40da9e18be49157467a96db7b2fbf7c20b5182d8c415c59bed51591bc1de0",
+    "checksum_file_sha256": "24e98baf33d5defab5dd932acb69545224b6decf84519517addde038869e9f3f",
+    "cli_member": "effectcraft-0.16.0-linux-x86_64/bin/effectcraft-cli",
+    "cli_bytes": 75079168,
+    "cli_sha256": "5ca0e385679a70997d19e6b13945fd2d8e10c89ca0230d339f1ce70563891a95"
+  },
+  "root_code_license": "MIT OR Apache-2.0; separate NOTICE/fonts/third-party/marks retain their terms",
+  "source_license_receipts": [
+    {
+      "path": "LICENSE-MIT",
+      "bytes": 1103,
+      "sha256": "7b6db9a363688683feacdf9b528f059637f2e5d2edbacd8720fc9b26781c9abe",
+      "source": "https://github.com/storytold/effectcraft/blob/9581b53c3f8945683252af0eb5fac79e0e43aed4/LICENSE-MIT"
+    },
+    {
+      "path": "LICENSE-APACHE",
+      "bytes": 10174,
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "source": "https://github.com/storytold/effectcraft/blob/9581b53c3f8945683252af0eb5fac79e0e43aed4/LICENSE-APACHE"
+    },
+    {
+      "path": "NOTICE",
+      "bytes": 1274,
+      "sha256": "b58d5fdf0f7f90236118eb81903f765a4644eea9d3ac7eeaa552732d1b337111",
+      "source": "https://github.com/storytold/effectcraft/blob/9581b53c3f8945683252af0eb5fac79e0e43aed4/NOTICE"
+    }
+  ],
+  "latest_observed": {
+    "published": "2026-10-25T14:01:25Z",
+    "tag": "v0.17.0",
+    "url": "https://github.com/storytold/effectcraft/releases/tag/v0.17.0"
+  },
+  "latest_release_qualified_by_this_package": false,
+  "native_qualification_for_new_package": "pending exact-source Linux CI",
+  "vendor_executed_locally": false,
+  "gui_or_installer_used": false,
+  "original_contract_origin": "dcc-mcp-craft a118abb source-only reuse; historical native reports are not relabelled",
+  "new_distribution": "dcc-mcp-effectcraft==0.1.0.dev0"
+}
