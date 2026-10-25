@@ -1,0 +1,12 @@
+Independent EffectCraft adapter candidate
+
+Adapter code and original acceptance geometry: MIT, DCC-MCP contributors.
+
+The product-local MCP SDK session and descriptor-file policies are adapted from
+the MIT DCC-MCP VectorCraft/Craft candidate implementations. The source snapshot
+of dcc-mcp-craft is a118abb872dd0c91e3512705c19fb8c887e7008f. This attribution is
+not a runtime dependency, shared framework or permission to alter that snapshot.
+Public Core APIs and the official MCP SDK retain their upstream ownership.
+
+Official EffectCraft code, fonts, models, media, codec dependencies and ArtCraft
+marks retain their own license/NOTICE conditions. No vendor runtime is included.
