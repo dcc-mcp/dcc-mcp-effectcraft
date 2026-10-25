@@ -1,0 +1,26 @@
+{
+  "repository": "storytold/effectcraft",
+  "exact_tag": "v0.16.0",
+  "source_commit": "9581b53c3f8945683252af0eb5fac79e0e43aed4",
+  "read_method": "preinstalled gh api contents at immutable exact source commit; decoded bytes hashed; source never executed",
+  "source_receipts": [
+    {
+      "path": "crates/project/src/lib.rs",
+      "bytes": 60522,
+      "sha256": "9afacc59061b4a0abecb88dad597fe0ec5c132c741bce37e3bed0825e1eda21a",
+      "source": "https://github.com/storytold/effectcraft/blob/9581b53c3f8945683252af0eb5fac79e0e43aed4/crates/project/src/lib.rs"
+    },
+    {
+      "path": "crates/project/src/props.rs",
+      "bytes": 20202,
+      "sha256": "5a9042b368ccfff93b2d95bdedb7ae620b76d5cf281a810d735aa4c3eca6eec7",
+      "source": "https://github.com/storytold/effectcraft/blob/9581b53c3f8945683252af0eb5fac79e0e43aed4/crates/project/src/props.rs"
+    },
+    {
+      "path": "crates/time/src/lib.rs",
+      "bytes": 32641,
+      "sha256": "98c3f5591a0589fa4ccca38db1d90137e12c4882a18e3112cecfd352b22d2fb6",
+      "source": "https://github.com/storytold/effectcraft/blob/9581b53c3f8945683252af0eb5fac79e0e43aed4/crates/time/src/lib.rs"
+    }
+  ]
+}
