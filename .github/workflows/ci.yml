@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Docs contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Check documentation contract
+        run: >-
+          python -c
+          "import pathlib, sys, urllib.request;
+          target = pathlib.Path('docs_lint.py');
+          target.write_bytes(urllib.request.urlopen(
+          'https://raw.githubusercontent.com/dcc-mcp/dcc-mcp-core/main/scripts/docs_lint.py',
+          timeout=30).read());
+          sys.argv = ['docs_lint.py', 'README.md', '--check-symbols', '--fail-on', 'warning'];
+          exec(compile(target.read_bytes(), str(target), 'exec'), {'__name__': '__main__'})"
+
+  workflow:
+    name: Validate workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Parse workflow YAML
+        run: >-
+          python -m pip install --disable-pip-version-check pyyaml &&
+          python -c "import pathlib, yaml;
+          yaml.safe_load(pathlib.Path('.github/workflows/ci.yml').read_text())"
