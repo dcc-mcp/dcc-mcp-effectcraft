@@ -25,7 +25,7 @@ distribution or source head. Only future exact-source Linux CI can do that.
 - Publish the PNG using public Core FileAssetSyncStore. Its revision manifest
   stays path-free; stale expected revision must conflict without changing head.
   Materialize its exact hash beneath an operator-owned consumer root.
-- Use the existing PdfCraft adapter source60374134f3d1fcd0365c79b867291f537671654b
+- Use the existing PdfCraft adapter source63e2cbd35c5b25a3b79b3fdedfcbd84c0c64fe5d
   and pinned official PdfCraft0.13.0 CLI for8 actual native calls: create/save/
   close, then fresh-process reopen/info/render/close. The PDF must retain the
   exact RGB and alpha soft-mask planes, one320x200point unrotated page.

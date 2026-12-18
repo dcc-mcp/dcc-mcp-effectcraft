@@ -33,7 +33,7 @@ except ImportError:  # Direct command-line execution exposes this scripts direct
 ROOT = Path(__file__).resolve().parents[1]
 CLI_BYTES = 75079168
 CLI_SHA256 = "5ca0e385679a70997d19e6b13945fd2d8e10c89ca0230d339f1ce70563891a95"
-PDF_SOURCE_COMMIT = "60374134f3d1fcd0365c79b867291f537671654b"
+PDF_SOURCE_COMMIT = "63e2cbd35c5b25a3b79b3fdedfcbd84c0c64fe5d"
 PDF_CLI_SHA256 = "2283260fc06a2cadc32c2836fcdd29ed2996418ab3c03291e01a3d20328d157e"
 
 
