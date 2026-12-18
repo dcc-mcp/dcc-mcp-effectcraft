@@ -94,9 +94,12 @@ class ManagedMcpSession:
         self._liveness_lock = threading.Lock()
         self._ready = threading.Event()
         self._inflight = threading.Event()
+        self._owner_stopping = threading.Event()
         self._read_stream: Any = None
         self._state = "new"
         self._startup_error: BaseException | None = None
+        self._cleanup_error: BaseException | None = None
+        self.failure_evidence: list[dict] = []
         self._tools: dict[str, dict] = {}
         self.server_info: dict = {}
         self.protocol_version: str | None = None
@@ -138,6 +141,8 @@ class ManagedMcpSession:
         )
 
     def _cancel_owner(self) -> None:
+        if self._owner_stopping.is_set():
+            return  # Do not interrupt teardown already owned by the async task.
         if self._loop is not None and self._loop.is_running() and self._owner_task is not None:
             try:
                 self._loop.call_soon_threadsafe(self._owner_task.cancel)
@@ -170,6 +175,8 @@ class ManagedMcpSession:
         except BaseException as exc:
             if not self._ready.is_set():
                 self._startup_error = exc
+            elif not isinstance(exc, asyncio.CancelledError):
+                self._cleanup_error = exc
             if self._state not in {"closing", "closed"}:
                 self._state = "indeterminate"
         finally:
@@ -221,8 +228,10 @@ class ManagedMcpSession:
                         while True:
                             request = await self._queue.get()
                             if request is None:
+                                self._owner_stopping.set()
                                 break
                             name, arguments, current = request
+                            payload = None
                             try:
                                 result = await asyncio.wait_for(session.call_tool(name, arguments), self.config.timeout)
                                 payload = result.model_dump(mode="json", by_alias=True)
@@ -230,16 +239,21 @@ class ManagedMcpSession:
                                     raise ValueError("native result exceeds 16 MiB")
                                 if not current.done():
                                     current.set_result(payload)
-                            except BaseException:
+                            except BaseException as exc:
                                 self._state = "indeterminate"
+                                self._owner_stopping.set()
+                                reason = str(exc)[:1500] or type(exc).__name__
+                                self.failure_evidence.append({"native_result": payload, "reason": reason})
                                 if not current.done():
-                                    current.set_exception(
-                                        NativeOutcomeUnknown("native call outcome is unknown; never auto-replay")
-                                    )
+                                    error = NativeOutcomeUnknown("native call outcome is unknown; never auto-replay")
+                                    error.failure_evidence_index = len(self.failure_evidence) - 1
+                                    error.rejection_reason = reason
+                                    current.set_exception(error)
                                 break
                             finally:
                                 current = None
         finally:
+            self._owner_stopping.set()
             if current is not None and not current.done():
                 current.set_exception(NativeOutcomeUnknown("native session closed before a complete result"))
             if self._queue is not None:
@@ -316,6 +330,8 @@ class ManagedMcpSession:
     def close(self) -> None:
         with self._lock:
             if self._state == "closed":
+                if self._cleanup_error is not None:
+                    raise RuntimeError("owned native child teardown failed") from self._cleanup_error
                 return
             prior = self._state
             self._state = "closing"
@@ -333,6 +349,8 @@ class ManagedMcpSession:
                     self._state = "indeterminate"
                     raise RuntimeError("owned native child shutdown remains pending")
             self._state = "closed"
+            if self._cleanup_error is not None:
+                raise RuntimeError("owned native child teardown failed") from self._cleanup_error
 
     def __enter__(self):
         return self

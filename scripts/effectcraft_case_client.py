@@ -6,6 +6,7 @@ No retry or replacement native protocol transport is implemented here.
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.request
 
 
@@ -25,9 +26,25 @@ class McpClient:
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers)
-        with urllib.request.urlopen(request, timeout=180) as response:
-            self.session_id = response.headers.get("Mcp-Session-Id", self.session_id)
-            raw = response.read(4 * 1024 * 1024 + 1)
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                self.session_id = response.headers.get("Mcp-Session-Id", self.session_id)
+                raw = response.read(4 * 1024 * 1024 + 1)
+        except urllib.error.HTTPError as exc:
+            evidence = {"status": exc.code, "reason": str(exc.reason)}
+            exc.http_evidence = evidence
+            try:
+                raw = exc.read(4 * 1024 * 1024 + 1)
+                evidence["body_hex"] = raw[: 4 * 1024 * 1024].hex()
+                evidence["truncated"] = len(raw) > 4 * 1024 * 1024
+            except Exception as read_error:
+                evidence["read_error"] = {"type": type(read_error).__name__, "message": str(read_error)[:1500]}
+            finally:
+                try:
+                    exc.close()
+                except Exception as close_error:
+                    evidence["cleanup_error"] = {"type": type(close_error).__name__, "message": str(close_error)[:1500]}
+            raise
         if len(raw) > 4 * 1024 * 1024:
             raise ValueError("Core MCP proof response exceeds4MiB")
         if notification and not raw:

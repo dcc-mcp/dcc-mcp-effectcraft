@@ -185,11 +185,47 @@ def test_oversized_response_is_an_unknown_outcome_after_submission(peer, monkeyp
     session, log = peer()
     session.list_tools()
     monkeypatch.setattr("dcc_mcp_effectcraft.sdk.MAX_RESPONSE_BYTES", 20)
-    with pytest.raises(NativeOutcomeUnknown):
+    with pytest.raises(NativeOutcomeUnknown) as caught:
         session.call("mutate", {"value": 19})
+    evidence = session.failure_evidence[caught.value.failure_evidence_index]
+    assert payload(evidence["native_result"]) == {"calls": 1, "value": 19}
+    assert "16 MiB" in evidence["reason"] == caught.value.rejection_reason
     assert session.state == "indeterminate"
+    with pytest.raises(RuntimeError, match="indeterminate"):
+        session.call("inspect")
     session.close()
     assert len(requests(log, "tools/call")) == 1
+
+
+@pytest.mark.parametrize("failed_call", [False, True])
+def test_owner_teardown_failure_is_retained_and_reported_on_close(peer, monkeypatch, failed_call):
+    from contextlib import asynccontextmanager
+
+    from dcc_mcp_effectcraft import sdk
+
+    original = sdk.stdio_client
+    cleanup_error = RuntimeError("fixture teardown failure")
+
+    @asynccontextmanager
+    async def broken_cleanup(*args, **kwargs):
+        async with original(*args, **kwargs) as streams:
+            yield streams
+        raise cleanup_error
+
+    monkeypatch.setattr(sdk, "stdio_client", broken_cleanup)
+    session, _ = peer()
+    session.list_tools()
+    if failed_call:
+        monkeypatch.setattr(sdk, "MAX_RESPONSE_BYTES", 20)
+        with pytest.raises(NativeOutcomeUnknown):
+            session.call("mutate", {"value": 12})
+        assert payload(session.failure_evidence[0]["native_result"])["value"] == 12
+    with pytest.raises(RuntimeError, match="teardown failed") as caught:
+        session.close()
+    assert caught.value.__cause__ is cleanup_error
+    assert session.state == "closed" and not session._thread.is_alive()
+    # The fixture finalizer can close again after the assertion above.
+    session._cleanup_error = None
 
 
 def test_explicit_tool_error_is_a_complete_result_and_does_not_retry(peer):

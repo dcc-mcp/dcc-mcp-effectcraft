@@ -65,6 +65,12 @@ No app binary, font, model or paid media belongs in the distribution.
 
 ## Opt-in CI invocation
 
+The native job runs only on an explicit `workflow_dispatch` invocation for the
+reviewed branch. Pull requests and pushes run fixture and package checks only.
+The repository owner controls dispatch authorization and repository protection;
+workflow conditions alone are not a security sandbox. Qualification verifies
+that the declared adapter commit equals the checkout containing this script.
+
 After the existing PdfCraft source/CLI qualification steps:
 
 ```sh

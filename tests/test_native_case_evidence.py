@@ -6,6 +6,22 @@ import pytest
 from scripts import native_acceptance as proof
 
 
+@pytest.mark.parametrize("matches", [True, False])
+def test_adapter_source_identity_is_checked_against_script_checkout(monkeypatch, matches):
+    expected = "a" * 40
+
+    def checkout(command, **kwargs):
+        assert command == ["git", "-C", str(proof.Path(proof.__file__).resolve().parents[1]), "rev-parse", "HEAD"]
+        return (expected if matches else "b" * 40) + "\n"
+
+    monkeypatch.setattr(proof.subprocess, "check_output", checkout)
+    if matches:
+        assert proof.validate_adapter_source(expected) == expected
+    else:
+        with pytest.raises(ValueError, match="differs from tested checkout"):
+            proof.validate_adapter_source(expected)
+
+
 def test_fixed_release_provenance_checks_source_before_native(monkeypatch, tmp_path):
     cli = tmp_path / "never-executed.fixture"
     cli.write_bytes(b"inert binary hash fixture")

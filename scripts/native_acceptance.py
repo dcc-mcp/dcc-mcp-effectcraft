@@ -65,7 +65,17 @@ def exception_receipt(exc):
         receipt["mcp_response"] = exc.args[0]
     if hasattr(exc, "response"):
         receipt["mcp_response"] = exc.response
+    if hasattr(exc, "http_evidence"):
+        receipt["http_response"] = exc.http_evidence
     return receipt
+
+
+def validate_adapter_source(expected):
+    actual = subprocess.check_output(
+        ["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "HEAD"], text=True, timeout=20
+    ).strip()
+    require(actual == expected, "adapter source commit differs from tested checkout")
+    return actual
 
 
 def validate_runtime_provenance(provenance, cli):
@@ -113,6 +123,8 @@ def native_json(result):
 
 
 def initialize(client, product, report):
+    discovery = {"product": product}
+    report.setdefault("core_discovery", []).append(discovery)
     initialized = client.request(
         "initialize",
         {
@@ -121,13 +133,15 @@ def initialize(client, product, report):
             "clientInfo": {"name": "effectcraft-alpha-handoff", "version": "1"},
         },
     )
-    client.request("notifications/initialized", {}, notification=True)
+    discovery["initialize"] = initialized
+    discovery["initialized_notification"] = client.request("notifications/initialized", {}, notification=True)
     check(report, initialized["serverInfo"]["name"] == "dcc-mcp-" + product, "genuine Core MCP identity: " + product)
     loaded = client.call("load_skill", {"skill_name": product + "-core"})
+    discovery["load_skill"] = loaded
     check(report, loaded.get("loaded") is True, "packaged Skill loaded: " + product)
     tool_rows = client.tools()
+    discovery["tools_list"] = tool_rows
     names = [row["name"] for row in tool_rows]
-    report.setdefault("core_discovery", []).append({"product": product, "load_skill": loaded, "tools_list": tool_rows})
 
     def name(suffix):
         return select_tool_name(names, suffix)
@@ -550,6 +564,7 @@ def main(argv=None):
             args.adapter_source_commit is not None and re.fullmatch(r"[0-9a-f]{40}", args.adapter_source_commit),
             "independent adapter source commit is required",
         )
+        validate_adapter_source(args.adapter_source_commit)
         actual_pdf_source = subprocess.check_output(
             ["git", "-C", str(args.pdfcraft_source), "rev-parse", "HEAD"], text=True, timeout=20
         ).strip()

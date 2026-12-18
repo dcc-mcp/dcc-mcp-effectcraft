@@ -47,6 +47,20 @@ def validate_alpha_pixels(rgba: bytes, width: int, height: int) -> dict:
     quantization_budget = (right - left + 2 * BOUNDARY_BAND) * (bottom - top + 2 * BOUNDARY_BAND)
     if abs(sum(alpha) - expected_alpha_sum) > quantization_budget:
         raise ValueError("total alpha coverage differs from the authored 96x64 solid")
+    # Opposite edges have independent coverage budgets: interior quantization
+    # cannot compensate for a missing authored row or column.
+    edges = [
+        [[(left + dx, y) for dx in (-1, 0, 1)] for y in range(top + 1, bottom - 1)],
+        [[(right - 1 + dx, y) for dx in (-1, 0, 1)] for y in range(top + 1, bottom - 1)],
+        [[(x, top + dy) for dy in (-1, 0, 1)] for x in range(left + 1, right - 1)],
+        [[(x, bottom - 1 + dy) for dy in (-1, 0, 1)] for x in range(left + 1, right - 1)],
+    ]
+    for edge in edges:
+        # Include the adjacent AA band so edge coverage can be redistributed
+        # there, retaining one quantization unit per support pixel.
+        coverage = sum(pixel(x, y)[3] for strip in edge for x, y in strip)
+        if abs(coverage - len(edge) * 2 * 128) > len(edge) * 3:
+            raise ValueError("authored edge coverage differs from the 96x64 solid")
     return {
         "center_straight_rgba": list(center),
         "outside_alpha": 0,

@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .project import TICKS_PER_SECOND
 from .workspace import logical_name, require_publication_support
 
 READ_TOOLS = frozenset({"command_list", "describe_command", "get_state", "get_project", "get_comp", "doc_inspect"})
@@ -49,6 +50,22 @@ def _keys(arguments, allowed):
         raise ValueError("arguments outside the reviewed EffectCraft workflow")
 
 
+def _snapped_duration(duration, fps):
+    # EffectCraft 0.16.0 FrameRate::from_f64, Tick::from_seconds_f64 and
+    # snap_nearest use standard rational rates, integer ticks and ties down.
+    rates = ((24000, 1001), (24, 1), (25, 1), (30000, 1001), (30, 1), (48, 1), (50, 1), (60000, 1001), (60, 1))
+    num, den = next(
+        ((num, den) for num, den in rates if abs(num / den - fps) < 0.005),
+        (math.floor(fps * 1000 + 0.5), 1000),
+    )
+    ticks = math.floor(duration * TICKS_PER_SECOND + 0.5)
+    frame = ticks * num // (TICKS_PER_SECOND * den)
+    start = (frame * TICKS_PER_SECOND * den + num - 1) // num
+    end = ((frame + 1) * TICKS_PER_SECOND * den + num - 1) // num
+    snapped = start if ticks - start <= end - ticks else end
+    return max(snapped, TICKS_PER_SECOND * den // num) / TICKS_PER_SECOND
+
+
 def _command(arguments):
     _keys(arguments, {"id", "params"})
     identifier = arguments.get("id")
@@ -57,10 +74,15 @@ def _command(arguments):
         raise ValueError("command params must be an object")
     if identifier == "comp.new":
         _keys(params, {"name", "width", "height", "frameRate", "duration"})
+        arguments["params"] = params
+        for key, default in {"width": 320, "height": 320, "frameRate": 30, "duration": 1}.items():
+            params.setdefault(key, default)
         for key in ("width", "height"):
             _number(params.get(key, 320), 4, 1920, key, integer=True)
         _number(params.get("frameRate", 30), 1, 60, "frameRate")
         _number(params.get("duration", 1), 0.1, 10, "duration")
+        effective_duration = _snapped_duration(params["duration"], params["frameRate"])
+        _number(effective_duration, 0.1, 10, "frame-snapped duration")
     elif identifier == "layer.newSolid":
         _keys(params, {"name", "width", "height", "color"})
         for key in ("width", "height"):

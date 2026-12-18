@@ -97,9 +97,17 @@ def dispatch(action, **params):
     if instance is None:
         raise RuntimeError("EffectCraft action requires its owning Core server context")
     if action == "native_tools":
-        return {"tools": instance.native.list_tools(), "server_info": instance.native.server_info}
+        try:
+            return {"tools": instance.native.list_tools(), "server_info": instance.native.server_info}
+        finally:
+            if hasattr(instance, "_readiness"):
+                instance._readiness.refresh_dcc_ready()
     if action == "native_describe":
-        return instance.native.describe_tool(params["name"])
+        try:
+            return instance.native.describe_tool(params["name"])
+        finally:
+            if hasattr(instance, "_readiness"):
+                instance._readiness.refresh_dcc_ready()
     if action == "native_call":
         try:
             return instance.native.call(params["name"], params.get("arguments", {}))
@@ -112,6 +120,8 @@ def dispatch(action, **params):
                         "outcome": "unknown",
                         "replay_allowed": False,
                         "native_result": getattr(exc, "native_result", None),
+                        "failure_evidence_index": getattr(exc, "failure_evidence_index", None),
+                        "rejection_reason": getattr(exc, "rejection_reason", None),
                     }
                 },
             )

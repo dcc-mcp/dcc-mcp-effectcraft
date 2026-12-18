@@ -58,6 +58,35 @@ def test_oracle_rejects_off_sample_alpha_speck():
         validate_alpha_pixels(bytes(rgba), 320, 200)
 
 
+@pytest.mark.parametrize("edge", ["left", "right", "top", "bottom"])
+def test_geometry_loss_cannot_be_masked_by_interior_alpha_quantization(edge):
+    rgba = frame()
+    for y in range(68, 132):
+        for x in range(112, 208):
+            offset = (y * 320 + x) * 4
+            missing = {"left": x == 112, "right": x == 207, "top": y == 68, "bottom": y == 131}[edge]
+            rgba[offset : offset + 4] = bytes(4) if missing else bytes((255, 0, 0, 129))
+    with pytest.raises(ValueError, match="edge coverage"):
+        validate_alpha_pixels(bytes(rgba), 320, 200)
+
+
+@pytest.mark.parametrize("alpha", [127, 129])
+def test_original_geometry_retains_declared_alpha_tolerance(alpha):
+    rgba = frame()
+    for y in range(68, 132):
+        for x in range(112, 208):
+            rgba[(y * 320 + x) * 4 + 3] = alpha
+    validate_alpha_pixels(bytes(rgba), 320, 200)
+
+
+def test_edge_coverage_preserves_declared_antialias_band():
+    rgba = frame()
+    for y in range(69, 131):
+        for x in (111, 112):
+            rgba[(y * 320 + x) * 4 : (y * 320 + x + 1) * 4] = bytes((255, 0, 0, 64))
+    validate_alpha_pixels(bytes(rgba), 320, 200)
+
+
 @pytest.mark.parametrize("geometry", [(319, 200), (320, 199), (640, 400)])
 def test_oracle_rejects_geometry_substitution(geometry):
     with pytest.raises(ValueError):

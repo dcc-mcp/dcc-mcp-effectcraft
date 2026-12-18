@@ -71,4 +71,6 @@ def test_core_error_envelope_keeps_unknown_outcome_and_native_packet():
         "outcome": "unknown",
         "replay_allowed": False,
         "native_result": raw,
+        "failure_evidence_index": None,
+        "rejection_reason": None,
     }

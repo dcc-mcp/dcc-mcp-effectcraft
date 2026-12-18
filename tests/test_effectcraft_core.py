@@ -3,6 +3,7 @@ import socket
 import sys
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from mcp import StdioServerParameters
@@ -144,3 +145,25 @@ def test_effectcraft_does_not_advertise_ready_from_path_hint(monkeypatch, tmp_pa
     with pytest.raises(RuntimeError, match="handshake refused"):
         instance.start(install_atexit_hook=False)
     assert instance._handle is None and instance.native.state == "closed"
+
+
+@pytest.mark.parametrize("action", ["native_tools", "native_describe"])
+def test_discovery_failure_refreshes_published_readiness(action):
+    native = SimpleNamespace(state="ready")
+    readiness = []
+
+    def fail(*args):
+        native.state = "indeterminate"
+        raise RuntimeError("fixture peer EOF")
+
+    native.list_tools = native.describe_tool = fail
+    instance = SimpleNamespace(
+        native=native, _readiness=SimpleNamespace(refresh_dcc_ready=lambda: readiness.append(native.state == "ready"))
+    )
+    token = module.active_server.set(instance)
+    try:
+        with pytest.raises(RuntimeError, match="EOF"):
+            module.dispatch(action, name="get_project")
+    finally:
+        module.active_server.reset(token)
+    assert readiness == [False]

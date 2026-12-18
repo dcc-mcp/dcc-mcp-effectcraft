@@ -96,6 +96,35 @@ def test_windows_mutation_fails_before_effect_cli_spawn(effect_session):
     assert effect_session.state == "new"
 
 
+def test_comp_defaults_are_forwarded_without_mutating_caller(effect_session, monkeypatch):
+    monkeypatch.setattr("dcc_mcp_effectcraft.policy.require_publication_support", lambda: None)
+    arguments = {"id": "comp.new"}
+    result = prepare_call("command_run", arguments, effect_session.workspace, set())
+    assert result.arguments["params"] == {"width": 320, "height": 320, "frameRate": 30, "duration": 1}
+    assert arguments == {"id": "comp.new"}
+
+
+@pytest.mark.parametrize("fps", [29.97, 23.976, 29.969])
+def test_frame_snapping_cannot_cross_ten_second_limit(effect_session, monkeypatch, fps):
+    monkeypatch.setattr("dcc_mcp_effectcraft.policy.require_publication_support", lambda: None)
+    with pytest.raises(ValueError, match="frame-snapped duration"):
+        effect_session.call("command_run", {"id": "comp.new", "params": {"frameRate": fps, "duration": 10}})
+    assert effect_session.state == "new"
+
+
+@pytest.mark.parametrize("fps", [30, 60, 59.94, 59.941])
+def test_frame_snapping_within_limit_remains_admitted(effect_session, monkeypatch, fps):
+    monkeypatch.setattr("dcc_mcp_effectcraft.policy.require_publication_support", lambda: None)
+    arguments = {"id": "comp.new", "params": {"frameRate": fps, "duration": 10}}
+    assert prepare_call("command_run", arguments, effect_session.workspace, set()).arguments["params"]["duration"] == 10
+
+
+def test_original_qualification_comp_inputs_are_preserved(effect_session, monkeypatch):
+    monkeypatch.setattr("dcc_mcp_effectcraft.policy.require_publication_support", lambda: None)
+    arguments = {"id": "comp.new", "params": {"width": 320, "height": 200, "frameRate": 30, "duration": 1}}
+    assert prepare_call("command_run", arguments, effect_session.workspace, set()).arguments == arguments
+
+
 def project():
     return {
         "schema": 1,
