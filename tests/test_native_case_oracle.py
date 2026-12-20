@@ -70,6 +70,29 @@ def test_geometry_loss_cannot_be_masked_by_interior_alpha_quantization(edge):
         validate_alpha_pixels(bytes(rgba), 320, 200)
 
 
+@pytest.mark.parametrize("edge", ["left", "right", "top", "bottom"])
+def test_one_pixel_outward_edge_shift_is_rejected(edge):
+    rgba = frame()
+    if edge == "left":
+        for y in range(69, 131):
+            rgba[(y * 320 + 112) * 4 : (y * 320 + 113) * 4] = bytes(4)
+            rgba[(y * 320 + 111) * 4 : (y * 320 + 112) * 4] = bytes((255, 0, 0, 129))
+    elif edge == "right":
+        for y in range(69, 131):
+            rgba[(y * 320 + 207) * 4 : (y * 320 + 208) * 4] = bytes(4)
+            rgba[(y * 320 + 208) * 4 : (y * 320 + 209) * 4] = bytes((255, 0, 0, 129))
+    elif edge == "top":
+        for x in range(113, 207):
+            rgba[(68 * 320 + x) * 4 : (68 * 320 + x + 1) * 4] = bytes(4)
+            rgba[(67 * 320 + x) * 4 : (67 * 320 + x + 1) * 4] = bytes((255, 0, 0, 129))
+    else:
+        for x in range(113, 207):
+            rgba[(131 * 320 + x) * 4 : (131 * 320 + x + 1) * 4] = bytes(4)
+            rgba[(132 * 320 + x) * 4 : (132 * 320 + x + 1) * 4] = bytes((255, 0, 0, 129))
+    with pytest.raises(ValueError, match="outer antialias band"):
+        validate_alpha_pixels(bytes(rgba), 320, 200)
+
+
 @pytest.mark.parametrize("alpha", [127, 129])
 def test_original_geometry_retains_declared_alpha_tolerance(alpha):
     rgba = frame()

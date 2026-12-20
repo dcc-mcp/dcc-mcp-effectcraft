@@ -71,10 +71,21 @@ def exception_receipt(exc):
 
 
 def validate_adapter_source(expected):
-    actual = subprocess.check_output(
-        ["git", "-C", str(Path(__file__).resolve().parents[1]), "rev-parse", "HEAD"], text=True, timeout=20
-    ).strip()
+    repo_root = Path(__file__).resolve().parents[1]
+    actual = subprocess.check_output(["git", "-C", str(repo_root), "rev-parse", "HEAD"], text=True, timeout=20).strip()
     require(actual == expected, "adapter source commit differs from tested checkout")
+    tracked_dirty = subprocess.check_output(
+        ["git", "-C", str(repo_root), "status", "--porcelain", "--untracked-files=no"], text=True, timeout=20
+    ).strip()
+    require(tracked_dirty == "", "adapter source checkout has modified tracked files")
+    # Limit untracked checks to adapter code so CI checkouts/outputs at repo root
+    # (for example pdfcraft-proof/, runtime/, and evidence/) do not trigger false failures.
+    untracked_source = subprocess.check_output(
+        ["git", "-C", str(repo_root), "status", "--porcelain", "--untracked-files=all", "--", "src", "scripts"],
+        text=True,
+        timeout=20,
+    ).strip()
+    require(untracked_source == "", "adapter source checkout has untracked source or script files")
     return actual
 
 
@@ -565,6 +576,13 @@ def main(argv=None):
             "independent adapter source commit is required",
         )
         validate_adapter_source(args.adapter_source_commit)
+        import dcc_mcp_effectcraft
+
+        source_root = (Path(__file__).resolve().parents[1] / "src").resolve()
+        require(
+            source_root in Path(dcc_mcp_effectcraft.__file__).resolve().parents,
+            "imported dcc_mcp_effectcraft is outside tested checkout",
+        )
         actual_pdf_source = subprocess.check_output(
             ["git", "-C", str(args.pdfcraft_source), "rev-parse", "HEAD"], text=True, timeout=20
         ).strip()

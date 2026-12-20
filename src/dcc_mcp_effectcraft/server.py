@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from . import __version__
 from .native import EffectCraftNativeSession
 from .sdk import NativeOutcomeUnknown
 
+logger = logging.getLogger(__name__)
 active_server: ContextVar[EffectCraftMcpServer | None] = ContextVar("effectcraft_server", default=None)
 
 
@@ -36,6 +38,7 @@ class EffectCraftMcpServer(DccServerBase):
         enable_checkpoint_tools=False,
     ):
         self.native = EffectCraftNativeSession(cli=cli, workspace=workspace, timeout=timeout)
+        self.cleanup_errors: list[BaseException] = []
         try:
             self.input_receipts = [
                 self.native.stage_input(source, name) for name, source in (input_paths or {}).items()
@@ -61,9 +64,18 @@ class EffectCraftMcpServer(DccServerBase):
             )
             super().__init__(options)
             self.register_builtin_actions(include_bundled=False)
-        except BaseException:
-            self.native.close()
+        except BaseException as exc:
+            self._close_native(exc)
             raise
+
+    def _close_native(self, primary_error: BaseException | None = None) -> None:
+        try:
+            self.native.close()
+        except BaseException as cleanup_error:
+            if primary_error is None:
+                raise
+            self.cleanup_errors.append(cleanup_error)
+            logger.exception("EffectCraft native teardown failed after lifecycle error", exc_info=cleanup_error)
 
     def _run_skill(self, script_path: str, params: Any):
         token = active_server.set(self)
@@ -81,15 +93,19 @@ class EffectCraftMcpServer(DccServerBase):
                 self, dcc_ready_probe=lambda: self.native.state == "ready"
             )
             return super().start(**kwargs)
-        except BaseException:
-            self.native.close()
+        except BaseException as exc:
+            self._close_native(exc)
             raise
 
     def stop(self, **kwargs):
+        primary_error: BaseException | None = None
         try:
             return super().stop(**kwargs)
+        except BaseException as exc:
+            primary_error = exc
+            raise
         finally:
-            self.native.close()
+            self._close_native(primary_error)
 
 
 def dispatch(action, **params):

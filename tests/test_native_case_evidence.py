@@ -6,20 +6,68 @@ import pytest
 from scripts import native_acceptance as proof
 
 
-@pytest.mark.parametrize("matches", [True, False])
-def test_adapter_source_identity_is_checked_against_script_checkout(monkeypatch, matches):
+@pytest.mark.parametrize("mode", ["clean", "mismatch", "tracked_dirty", "untracked_source"])
+def test_adapter_source_identity_and_cleanliness(monkeypatch, mode):
     expected = "a" * 40
+    repo_root = str(proof.Path(proof.__file__).resolve().parents[1])
 
     def checkout(command, **kwargs):
-        assert command == ["git", "-C", str(proof.Path(proof.__file__).resolve().parents[1]), "rev-parse", "HEAD"]
-        return (expected if matches else "b" * 40) + "\n"
+        if command == ["git", "-C", repo_root, "rev-parse", "HEAD"]:
+            return ("b" * 40 if mode == "mismatch" else expected) + "\n"
+        if command == ["git", "-C", repo_root, "status", "--porcelain", "--untracked-files=no"]:
+            return " M src/dcc_mcp_effectcraft/server.py\n" if mode == "tracked_dirty" else ""
+        if command == [
+            "git",
+            "-C",
+            repo_root,
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            "src",
+            "scripts",
+        ]:
+            return "?? src/dcc_mcp_effectcraft/extra.py\n" if mode == "untracked_source" else ""
+        raise AssertionError(f"unexpected git command: {command}")
 
     monkeypatch.setattr(proof.subprocess, "check_output", checkout)
-    if matches:
+    if mode == "clean":
         assert proof.validate_adapter_source(expected) == expected
-    else:
+    elif mode == "mismatch":
         with pytest.raises(ValueError, match="differs from tested checkout"):
             proof.validate_adapter_source(expected)
+    elif mode == "tracked_dirty":
+        with pytest.raises(ValueError, match="modified tracked files"):
+            proof.validate_adapter_source(expected)
+    else:
+        with pytest.raises(ValueError, match="untracked source or script files"):
+            proof.validate_adapter_source(expected)
+
+
+def test_adapter_source_cleanliness_allows_ci_companion_dirs(monkeypatch, tmp_path):
+    import subprocess
+
+    repo = tmp_path / "adapter"
+    (repo / "src").mkdir(parents=True)
+    (repo / "scripts").mkdir()
+    script = repo / "scripts" / "native_acceptance.py"
+    script.write_text("# fixture\n", encoding="utf-8")
+    (repo / "src" / "mod.py").write_text("# fixture\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Fixture"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "fixture@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "fixture"], check=True)
+    head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    (repo / "pdfcraft-proof").mkdir()
+    (repo / "pdfcraft-proof" / "README.md").write_text("companion checkout\n", encoding="utf-8")
+    (repo / "runtime").mkdir()
+    (repo / "runtime" / "cli").write_text("runtime\n", encoding="utf-8")
+    monkeypatch.setattr(proof, "__file__", str(script))
+    assert proof.validate_adapter_source(head) == head
+    (repo / "src" / "stray.py").write_text("stray\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="untracked source or script files"):
+        proof.validate_adapter_source(head)
 
 
 def test_fixed_release_provenance_checks_source_before_native(monkeypatch, tmp_path):

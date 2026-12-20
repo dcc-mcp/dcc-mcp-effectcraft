@@ -167,3 +167,68 @@ def test_discovery_failure_refreshes_published_readiness(action):
     finally:
         module.active_server.reset(token)
     assert readiness == [False]
+
+
+def test_start_failure_keeps_primary_error_over_teardown_error(monkeypatch, tmp_path, caplog):
+    primary = RuntimeError("primary start failure")
+    cleanup = RuntimeError("secondary teardown failure")
+
+    def fail_tools(self):
+        raise primary
+
+    def fail_close(self):
+        raise cleanup
+
+    monkeypatch.setattr(module.EffectCraftNativeSession, "list_tools", fail_tools)
+    monkeypatch.setattr(module.EffectCraftNativeSession, "close", fail_close)
+    instance = EffectCraftMcpServer(cli=sys.executable, workspace=tmp_path, registry_dir=str(tmp_path / "registry"))
+    with pytest.raises(RuntimeError, match="primary start failure") as caught:
+        instance.start(install_atexit_hook=False)
+    assert caught.value is primary
+    assert instance.cleanup_errors == [cleanup]
+    assert "teardown failed after lifecycle error" in caplog.text
+
+
+def test_init_failure_keeps_primary_error_over_teardown_error(monkeypatch, tmp_path, caplog):
+    primary = RuntimeError("primary init failure")
+    cleanup = RuntimeError("secondary teardown failure")
+
+    def fail_register(self, **kwargs):
+        raise primary
+
+    def fail_close(self):
+        raise cleanup
+
+    monkeypatch.setattr(EffectCraftMcpServer, "register_builtin_actions", fail_register)
+    monkeypatch.setattr(module.EffectCraftNativeSession, "close", fail_close)
+    with pytest.raises(RuntimeError, match="primary init failure") as caught:
+        EffectCraftMcpServer(cli=sys.executable, workspace=tmp_path, registry_dir=str(tmp_path / "registry"))
+    assert caught.value is primary
+    assert "teardown failed after lifecycle error" in caplog.text
+
+
+@pytest.mark.parametrize("stop_fails", [True, False])
+def test_stop_preserves_primary_or_surfaces_standalone_teardown_error(monkeypatch, tmp_path, caplog, stop_fails):
+    primary = RuntimeError("primary stop failure")
+    cleanup = RuntimeError("secondary teardown failure")
+
+    def super_stop(self, **kwargs):
+        if stop_fails:
+            raise primary
+        return "stopped"
+
+    def fail_close(self):
+        raise cleanup
+
+    monkeypatch.setattr(module.DccServerBase, "stop", super_stop)
+    monkeypatch.setattr(module.EffectCraftNativeSession, "close", fail_close)
+    instance = EffectCraftMcpServer(cli=sys.executable, workspace=tmp_path, registry_dir=str(tmp_path / "registry"))
+    with pytest.raises(RuntimeError) as caught:
+        instance.stop()
+    if stop_fails:
+        assert caught.value is primary
+        assert instance.cleanup_errors == [cleanup]
+        assert "teardown failed after lifecycle error" in caplog.text
+    else:
+        assert caught.value is cleanup
+        assert instance.cleanup_errors == []
