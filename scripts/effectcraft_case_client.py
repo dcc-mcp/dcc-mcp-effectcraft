@@ -1,0 +1,87 @@
+"""Bounded test-only Core MCP HTTP client, adapted from the MIT DesignCraft case.
+
+No retry or replacement native protocol transport is implemented here.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+
+
+class McpClient:
+    def __init__(self, url):
+        self.url = url
+        self.counter = 0
+        self.session_id = None
+
+    def request(self, method, params, *, notification=False):
+        self.counter += 1
+        request_id = self.counter
+        body = {"jsonrpc": "2.0", "method": method, "params": params}
+        if not notification:
+            body["id"] = request_id
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        if self.session_id:
+            headers["Mcp-Session-Id"] = self.session_id
+        request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                self.session_id = response.headers.get("Mcp-Session-Id", self.session_id)
+                raw = response.read(4 * 1024 * 1024 + 1)
+        except urllib.error.HTTPError as exc:
+            evidence = {"status": exc.code, "reason": str(exc.reason)}
+            exc.http_evidence = evidence
+            try:
+                raw = exc.read(4 * 1024 * 1024 + 1)
+                evidence["body_hex"] = raw[: 4 * 1024 * 1024].hex()
+                evidence["truncated"] = len(raw) > 4 * 1024 * 1024
+            except Exception as read_error:
+                evidence["read_error"] = {"type": type(read_error).__name__, "message": str(read_error)[:1500]}
+            finally:
+                try:
+                    exc.close()
+                except Exception as close_error:
+                    evidence["cleanup_error"] = {"type": type(close_error).__name__, "message": str(close_error)[:1500]}
+            raise
+        if len(raw) > 4 * 1024 * 1024:
+            raise ValueError("Core MCP proof response exceeds4MiB")
+        if notification and not raw:
+            return None
+        text = raw.decode("utf-8")
+        if text.startswith(("event:", "data:")):
+            packets = [json.loads(line[5:].strip()) for line in text.splitlines() if line.startswith("data:")]
+            matches = [packet for packet in packets if packet.get("id") == request_id]
+            if len(matches) != 1:
+                raise ValueError("one matching Core MCP response is required")
+            result = matches[0]
+        else:
+            result = json.loads(text)
+        if result.get("id") != request_id or "error" in result:
+            raise RuntimeError(result)
+        return result["result"]
+
+    def call(self, name, arguments):
+        response = self.request("tools/call", {"name": name, "arguments": arguments})
+        if response.get("isError"):
+            raise RuntimeError(response)
+        if "structuredContent" in response:
+            return response["structuredContent"]
+        texts = [item["text"] for item in response.get("content", []) if item.get("type") == "text"]
+        return json.loads(texts[0]) if texts else response
+
+    def tools(self):
+        tools, cursor, seen = [], None, set()
+        for _ in range(32):
+            result = self.request("tools/list", {"cursor": cursor} if cursor else {})
+            tools.extend(result["tools"])
+            if len(tools) > 1024:
+                raise RuntimeError("Core proof tool discovery exceeds1024tools")
+            cursor = result.get("nextCursor")
+            if not cursor:
+                return tools
+            if cursor in seen:
+                raise RuntimeError("Core proof tools/list repeated its pagination cursor")
+            seen.add(cursor)
+        raise RuntimeError("Core proof tool discovery exceeds32pages")
